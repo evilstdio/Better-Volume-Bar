@@ -1,4 +1,6 @@
-<img width="374" height="180" alt="image" src="https://github.com/user-attachments/assets/67d6dacf-7ef6-4c7c-9d49-56e3683ed003" />
+|Old|New|
+|---|---|
+|<img width="374" height="180" alt="image" src="https://github.com/user-attachments/assets/67d6dacf-7ef6-4c7c-9d49-56e3683ed003" />| <img width="369" height="199" alt="image" src="https://github.com/user-attachments/assets/4b43559f-532a-4dfc-8ad8-52b1cbd9895b" /> |
 
 # Volume Enhancer for Windows 11
 
@@ -15,6 +17,11 @@ showing:
 
 It runs quietly in the system tray. No install, no dependencies - it's a
 single PowerShell script that uses APIs already built into Windows.
+
+### Changelog:
+
+- added track progress + seek
+- changed the layout slightly
 
 ## How it works
 
