@@ -1,3 +1,6 @@
+' run this file to start the tool
+
+
 Dim fso, sh, scriptDir, ps1
 Set fso = CreateObject("Scripting.FileSystemObject")
 scriptDir = fso.GetParentFolderName(WScript.ScriptFullName)
