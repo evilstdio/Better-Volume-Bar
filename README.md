@@ -8,7 +8,7 @@ Brings back the Windows 10 style volume flyout that also shows what's
 currently playing with **Previous / Play-Pause / Next** controls and album cover -
 the media part Microsoft removed from the Windows 11 volume popup.
 
-When you change the volume, or the track changes ([if set true](https://github.com/evilstdio/Enhanced-Volume-Bar/blob/main/VolumeEnhancer.ps1#L5)), a rounded flyout appears
+When you change the volume, or the track changes ([if set true](https://github.com/evilstdio/Enhanced-Volume-Bar/blob/main/VolumeEnhancer.ps1#L4)), a rounded flyout appears
 showing:
 
 - the volume level, draggable slider, and a **toggle mute** speaker icon
