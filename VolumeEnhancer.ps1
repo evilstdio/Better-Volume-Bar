@@ -1,12 +1,14 @@
-
 $AutoHideMs        = 3000    
 $VolumePollMs      = 60      
-$MediaPollMs       = 700     
-$ShowOnTrackChange = $false 
-$SuppressNativeOsd = $true
+$MediaPollMs       = 700    
+$ShowOnTrackChange = $false  
+$TrimIntervalMs    = 60000   
+                             
+$SuppressNativeOsd = $true                                                                                                                      
 $Position          = 'Bottom' 
-$TopMargin         = 12
-$BottomClearance   = 8
+                                                          
+$TopMargin         = 12      
+$BottomClearance   = 8       
 $ErrorActionPreference = 'Stop'
 
 Add-Type -AssemblyName PresentationFramework
@@ -16,6 +18,7 @@ Add-Type -AssemblyName System.Xaml
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
+
 
 Add-Type -Language CSharp @"
 using System;
@@ -53,9 +56,9 @@ public static class AudioVol {
     static IAudioEndpointVolume _c;
     static IAudioEndpointVolume Acquire() {
         var e = (IMMDeviceEnumerator)(new MMDeviceEnumeratorComObject());
-        IMMDevice dev; Marshal.ThrowExceptionForHR(e.GetDefaultAudioEndpoint(0, 1, out dev)); // eRender, eMultimedia
+        IMMDevice dev; Marshal.ThrowExceptionForHR(e.GetDefaultAudioEndpoint(0, 1, out dev));
         Guid iid = typeof(IAudioEndpointVolume).GUID; object o;
-        Marshal.ThrowExceptionForHR(dev.Activate(ref iid, 23, IntPtr.Zero, out o));            // CLSCTX_ALL
+        Marshal.ThrowExceptionForHR(dev.Activate(ref iid, 23, IntPtr.Zero, out o));
         return (IAudioEndpointVolume)o;
     }
     static IAudioEndpointVolume C() { if (_c == null) _c = Acquire(); return _c; }
@@ -80,7 +83,7 @@ public static class VolumeHook {
     [DllImport("kernel32.dll", CharSet = CharSet.Auto)] static extern IntPtr GetModuleHandle(string name);
 
     static IntPtr _hook = IntPtr.Zero;
-    static HookProc _proc;
+    static HookProc _proc; 
     public static bool Installed { get { return _hook != IntPtr.Zero; } }
 
     public static void Install() {
@@ -93,7 +96,7 @@ public static class VolumeHook {
     }
     static IntPtr Callback(int nCode, IntPtr wParam, IntPtr lParam) {
         if (nCode >= 0) {
-            int vk = Marshal.ReadInt32(lParam);  
+            int vk = Marshal.ReadInt32(lParam);   // KBDLLHOOKSTRUCT.vkCode
             if (vk == VK_VOLUME_UP || vk == VK_VOLUME_DOWN || vk == VK_VOLUME_MUTE) {
                 int msg = wParam.ToInt32();
                 if (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN) {
@@ -103,7 +106,7 @@ public static class VolumeHook {
                         else                           AudioVol.ToggleMute();
                     } catch {}
                 }
-                return (IntPtr)1;   
+                return (IntPtr)1; 
             }
         }
         return CallNextHookEx(_hook, nCode, wParam, lParam);
@@ -117,6 +120,9 @@ using System.Runtime.InteropServices;
 public static class U32 {
     [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int i);
     [DllImport("user32.dll")] public static extern int SetWindowLong(IntPtr h, int i, int v);
+    [DllImport("psapi.dll")]   static extern bool EmptyWorkingSet(IntPtr h);
+    [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+    public static void TrimWorkingSet() { EmptyWorkingSet(GetCurrentProcess()); }
 }
 "@
 
@@ -176,6 +182,67 @@ $xaml = @'
         </Setter.Value>
       </Setter>
     </Style>
+
+    <Style x:Key="SeekFill" TargetType="RepeatButton">
+      <Setter Property="OverridesDefaultStyle" Value="True"/>
+      <Setter Property="IsTabStop" Value="False"/>
+      <Setter Property="Focusable" Value="False"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="RepeatButton">
+            <Border Height="4" CornerRadius="2" Background="#E8FFFFFF" VerticalAlignment="Center"/>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="SeekEmpty" TargetType="RepeatButton">
+      <Setter Property="OverridesDefaultStyle" Value="True"/>
+      <Setter Property="IsTabStop" Value="False"/>
+      <Setter Property="Focusable" Value="False"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="RepeatButton">
+            <Border Background="Transparent"/>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="SeekSliderStyle" TargetType="Slider">
+      <Setter Property="Focusable" Value="False"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Slider">
+            <Grid Height="16" VerticalAlignment="Center">
+              <Border Height="4" CornerRadius="2" Background="#30FFFFFF" VerticalAlignment="Center"/>
+              <Track x:Name="PART_Track">
+                <Track.DecreaseRepeatButton>
+                  <RepeatButton Command="Slider.DecreaseLarge" Style="{StaticResource SeekFill}"/>
+                </Track.DecreaseRepeatButton>
+                <Track.IncreaseRepeatButton>
+                  <RepeatButton Command="Slider.IncreaseLarge" Style="{StaticResource SeekEmpty}"/>
+                </Track.IncreaseRepeatButton>
+                <Track.Thumb>
+                  <Thumb OverridesDefaultStyle="True">
+                    <Thumb.Template>
+                      <ControlTemplate TargetType="Thumb">
+                        <Ellipse x:Name="dot" Width="13" Height="13" Fill="White"/>
+                        <ControlTemplate.Triggers>
+                          <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="dot" Property="Width" Value="15"/>
+                            <Setter TargetName="dot" Property="Height" Value="15"/>
+                          </Trigger>
+                        </ControlTemplate.Triggers>
+                      </ControlTemplate>
+                    </Thumb.Template>
+                  </Thumb>
+                </Track.Thumb>
+              </Track>
+            </Grid>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
   </Window.Resources>
 
   <Border Margin="24" CornerRadius="12" Background="#F02A2A2E" BorderBrush="#22FFFFFF" BorderThickness="1">
@@ -199,28 +266,45 @@ $xaml = @'
 
       <Border x:Name="Sep" Height="1" Background="#1EFFFFFF" Margin="2,12,2,0" Visibility="Collapsed"/>
 
-      <Grid x:Name="MediaPanel" Margin="0,12,0,0" Visibility="Collapsed">
-        <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="Auto"/>
-          <ColumnDefinition Width="*"/>
-        </Grid.ColumnDefinitions>
-        <Border x:Name="ArtBorder" Grid.Column="0" Width="56" Height="56" CornerRadius="8" Background="#22FFFFFF">
-          <TextBlock x:Name="ArtFallback" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                     Text="&#xEC4F;" FontSize="24" Foreground="#99FFFFFF"
-                     HorizontalAlignment="Center" VerticalAlignment="Center"/>
-        </Border>
-        <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
-          <TextBlock x:Name="TitleText"  FontSize="14" FontWeight="SemiBold" Foreground="White"
-                     TextTrimming="CharacterEllipsis" Text="Nothing playing"/>
-          <TextBlock x:Name="ArtistText" FontSize="12" Foreground="#AAFFFFFF" Margin="0,1,0,0"
-                     TextTrimming="CharacterEllipsis" Text=""/>
-          <StackPanel Orientation="Horizontal" Margin="-4,6,0,0">
-            <Button x:Name="PrevBtn" Style="{StaticResource IconBtn}" Content="&#xE892;"/>
-            <Button x:Name="PlayBtn" Style="{StaticResource IconBtn}" FontSize="18" Content="&#xE768;"/>
-            <Button x:Name="NextBtn" Style="{StaticResource IconBtn}" Content="&#xE893;"/>
+      <StackPanel x:Name="MediaPanel" Margin="0,12,0,0" Visibility="Collapsed">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="*"/>
+          </Grid.ColumnDefinitions>
+          <Border x:Name="ArtBorder" Grid.Column="0" Width="56" Height="56" CornerRadius="8" Background="#22FFFFFF">
+            <TextBlock x:Name="ArtFallback" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                       Text="&#xEC4F;" FontSize="24" Foreground="#99FFFFFF"
+                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          </Border>
+          <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+            <TextBlock x:Name="TitleText"  FontSize="14" FontWeight="SemiBold" Foreground="White"
+                       TextTrimming="CharacterEllipsis" Text="Nothing playing"/>
+            <TextBlock x:Name="ArtistText" FontSize="12" Foreground="#AAFFFFFF" Margin="0,1,0,0"
+                       TextTrimming="CharacterEllipsis" Text=""/>
+            <Grid x:Name="ProgressPanel" Margin="0,7,0,0" Visibility="Collapsed">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+              </Grid.ColumnDefinitions>
+              <TextBlock x:Name="ElapsedText" Grid.Column="0" Text="0:00" FontSize="11"
+                         Foreground="#AAFFFFFF" VerticalAlignment="Center" Width="34" TextAlignment="Right"/>
+              <Slider x:Name="SeekSlider" Grid.Column="1" Minimum="0" Maximum="1" Margin="8,0,8,0"
+                      VerticalAlignment="Center" IsMoveToPointEnabled="True" Focusable="False"
+                      Style="{StaticResource SeekSliderStyle}"/>
+              <TextBlock x:Name="TotalText" Grid.Column="2" Text="0:00" FontSize="11"
+                         Foreground="#AAFFFFFF" VerticalAlignment="Center" Width="34"/>
+            </Grid>
           </StackPanel>
+        </Grid>
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,10,0,0">
+          <Button x:Name="PrevBtn" Style="{StaticResource IconBtn}" Content="&#xE892;"/>
+          <Button x:Name="PlayBtn" Style="{StaticResource IconBtn}" FontSize="18" Content="&#xE768;"/>
+          <Button x:Name="NextBtn" Style="{StaticResource IconBtn}" Content="&#xE893;"/>
         </StackPanel>
-      </Grid>
+      </StackPanel>
 
     </StackPanel>
   </Border>
@@ -229,6 +313,7 @@ $xaml = @'
 
 $script:win = [Windows.Markup.XamlReader]::Parse($xaml)
 $script:win.ShowActivated = $false
+
 $script:muteBtn     = $script:win.FindName('MuteBtn')
 $script:slider      = $script:win.FindName('VolSlider')
 $script:pctText     = $script:win.FindName('PctText')
@@ -241,6 +326,10 @@ $script:artistText  = $script:win.FindName('ArtistText')
 $script:prevBtn     = $script:win.FindName('PrevBtn')
 $script:playBtn     = $script:win.FindName('PlayBtn')
 $script:nextBtn     = $script:win.FindName('NextBtn')
+$script:progressPanel = $script:win.FindName('ProgressPanel')
+$script:elapsedText   = $script:win.FindName('ElapsedText')
+$script:seekSlider    = $script:win.FindName('SeekSlider')
+$script:totalText     = $script:win.FindName('TotalText')
 
 $script:artPlaceholder = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.Color]::FromArgb(0x22,0xFF,0xFF,0xFF))
 
@@ -250,6 +339,12 @@ $script:lastTitle      = $null
 $script:suppressSlider = $false
 $script:mediaFirstRun  = $true
 $script:hideRequested  = $false
+$script:tlStart        = [TimeSpan]::Zero
+$script:tlDur          = [TimeSpan]::Zero
+$script:tlPos          = [TimeSpan]::Zero
+$script:tlUpdated      = [DateTimeOffset]::Now
+$script:tlPlaying      = $false
+$script:seeking        = $false
 
 function Position-Window {
     $wa = [System.Windows.SystemParameters]::WorkArea
@@ -263,9 +358,33 @@ function Position-Window {
     }
 }
 
+function Format-Time([TimeSpan]$t) {
+    if ($t.Ticks -lt 0) { $t = [TimeSpan]::Zero }
+    if ($t.TotalHours -ge 1) { return ('{0}:{1:00}:{2:00}' -f [int]$t.TotalHours, $t.Minutes, $t.Seconds) }
+    return ('{0}:{1:00}' -f [int]$t.Minutes, $t.Seconds)
+}
+
+function Update-Progress {
+    if ($script:progressPanel.Visibility -ne 'Visible') { return }
+    if ($script:seeking) { return }
+    if ($script:tlDur.TotalSeconds -le 0) { return }
+    $pos = $script:tlPos
+    if ($script:tlPlaying) {
+        $delta = [DateTimeOffset]::Now - $script:tlUpdated
+        if ($delta.TotalSeconds -gt 0 -and $delta.TotalHours -lt 24) { $pos = $pos + $delta }
+    }
+    if ($pos -lt [TimeSpan]::Zero) { $pos = [TimeSpan]::Zero }
+    if ($pos -gt $script:tlDur)    { $pos = $script:tlDur }
+    $script:seeking = $true
+    $script:seekSlider.Value = $pos.TotalSeconds / $script:tlDur.TotalSeconds
+    $script:seeking = $false
+    $script:elapsedText.Text = Format-Time $pos
+}
+
 function Show-Flyout {
     $script:hideRequested = $false
     $script:win.Visibility = 'Visible'
+    Update-Progress
     $script:win.UpdateLayout()
     Position-Window
     $anim = New-Object System.Windows.Media.Animation.DoubleAnimation(1, ([TimeSpan]::FromMilliseconds(120)))
@@ -325,8 +444,10 @@ function Refresh-Media {
     $session = $null
     try { $session = $script:mgr.GetCurrentSession() } catch {}
     if ($null -eq $session) {
-        $script:sep.Visibility        = 'Collapsed'
-        $script:mediaPanel.Visibility = 'Collapsed'
+        $script:sep.Visibility           = 'Collapsed'
+        $script:mediaPanel.Visibility    = 'Collapsed'
+        $script:progressPanel.Visibility = 'Collapsed'
+        $script:tlDur     = [TimeSpan]::Zero
         $script:lastTitle = $null
         return
     }
@@ -343,10 +464,27 @@ function Refresh-Media {
         $script:artistText.Text = $artist
 
         $isPlaying = ($pb.PlaybackStatus.ToString() -eq 'Playing')
-        $script:playBtn.Content = [char]([int]$(if ($isPlaying) { 0xE769 } else { 0xE768 }))  
+        $script:playBtn.Content = [char]([int]$(if ($isPlaying) { 0xE769 } else { 0xE768 })) 
 
         $script:sep.Visibility        = 'Visible'
         $script:mediaPanel.Visibility = 'Visible'
+
+        $tl  = $session.GetTimelineProperties()
+        $dur = $tl.EndTime - $tl.StartTime
+        if ($dur.TotalSeconds -gt 0) {
+            $script:tlStart   = $tl.StartTime
+            $script:tlDur     = $dur
+            $script:tlPos     = $tl.Position - $tl.StartTime
+            $script:tlUpdated = $tl.LastUpdatedTime
+            $script:tlPlaying = $isPlaying
+            $script:seekSlider.IsHitTestVisible = [bool]$pb.Controls.IsPlaybackPositionEnabled
+            $script:totalText.Text = Format-Time $dur
+            $script:progressPanel.Visibility = 'Visible'
+            Update-Progress
+        } else {
+            $script:tlDur = [TimeSpan]::Zero
+            $script:progressPanel.Visibility = 'Collapsed'
+        }
 
         if ($title -ne $script:lastTitle) {
             $bmp = Get-Thumb $props
@@ -363,8 +501,9 @@ function Refresh-Media {
             if ($ShowOnTrackChange -and -not $script:mediaFirstRun -and -not [string]::IsNullOrWhiteSpace($title)) { Show-Flyout }
         }
     } catch {
-        $script:sep.Visibility        = 'Collapsed'
-        $script:mediaPanel.Visibility = 'Collapsed'
+        $script:sep.Visibility           = 'Collapsed'
+        $script:mediaPanel.Visibility    = 'Collapsed'
+        $script:progressPanel.Visibility = 'Collapsed'
     }
 }
 
@@ -390,6 +529,29 @@ $script:slider.Add_ValueChanged({
 $script:prevBtn.Add_Click({ Invoke-Media { param($s) $s.TrySkipPreviousAsync() }; Refresh-Media; Show-Flyout })
 $script:nextBtn.Add_Click({ Invoke-Media { param($s) $s.TrySkipNextAsync() };     Refresh-Media; Show-Flyout })
 $script:playBtn.Add_Click({ Invoke-Media { param($s) $s.TryTogglePlayPauseAsync() }; Refresh-Media; Show-Flyout })
+
+$script:seekSlider.Add_ValueChanged({
+    if ($script:tlDur.TotalSeconds -le 0) { return }
+    $script:elapsedText.Text = Format-Time ([TimeSpan]::FromSeconds($script:seekSlider.Value * $script:tlDur.TotalSeconds))
+})
+$script:seekSlider.Add_PreviewMouseLeftButtonDown({
+    $script:seeking = $true
+    $script:hideTimer.Stop()
+})
+$script:seekSlider.Add_PreviewMouseLeftButtonUp({
+    $frac = [double]$script:seekSlider.Value
+    $script:seeking = $false
+    $script:hideTimer.Stop(); $script:hideTimer.Start()
+    if ($script:tlDur.TotalSeconds -gt 0) {
+        $target = $script:tlStart + [TimeSpan]::FromSeconds($frac * $script:tlDur.TotalSeconds)
+        $script:tlPos     = $target - $script:tlStart
+        $script:tlUpdated = [DateTimeOffset]::Now
+        try {
+            $s = $script:mgr.GetCurrentSession()
+            if ($s) { Await ($s.TryChangePlaybackPositionAsync($target.Ticks)) ([bool]) | Out-Null }
+        } catch {}
+    }
+})
 
 $script:win.Add_MouseEnter({
     $script:hideTimer.Stop(); $script:hideRequested = $false
@@ -419,6 +581,20 @@ $mediaTimer = New-Object System.Windows.Threading.DispatcherTimer
 $mediaTimer.Interval = [TimeSpan]::FromMilliseconds($MediaPollMs)
 $mediaTimer.Add_Tick({ Refresh-Media; $script:mediaFirstRun = $false })
 
+$progressTimer = New-Object System.Windows.Threading.DispatcherTimer
+$progressTimer.Interval = [TimeSpan]::FromMilliseconds(250)
+$progressTimer.Add_Tick({ Update-Progress })
+
+$trimTimer = New-Object System.Windows.Threading.DispatcherTimer
+if ($TrimIntervalMs -gt 0) {
+    $trimTimer.Interval = [TimeSpan]::FromMilliseconds($TrimIntervalMs)
+    $trimTimer.Add_Tick({
+        [System.GC]::Collect()
+        [System.GC]::WaitForPendingFinalizers()
+        [U32]::TrimWorkingSet()
+    })
+}
+
 $notify = New-Object System.Windows.Forms.NotifyIcon
 $notify.Icon    = [System.Drawing.SystemIcons]::Application
 $notify.Text    = 'Volume Enhancer'
@@ -429,7 +605,7 @@ $miShow = $menu.Items.Add('Show now playing')
 $miExit = $menu.Items.Add('Exit')
 $miShow.Add_Click({ Poll-Volume $false; Refresh-Media; Show-Flyout })
 $miExit.Add_Click({
-    $volTimer.Stop(); $mediaTimer.Stop(); $script:hideTimer.Stop()
+    $volTimer.Stop(); $mediaTimer.Stop(); $script:hideTimer.Stop(); $progressTimer.Stop(); $trimTimer.Stop()
     [VolumeHook]::Uninstall()
     $notify.Visible = $false; $notify.Dispose()
     [System.Environment]::Exit(0)
@@ -451,5 +627,12 @@ if ($SuppressNativeOsd) { [VolumeHook]::Install() }
 
 $volTimer.Start()
 $mediaTimer.Start()
+$progressTimer.Start()
+if ($TrimIntervalMs -gt 0) {
+    $trimTimer.Start()
+    $script:win.Dispatcher.BeginInvoke([action]{
+        [System.GC]::Collect(); [System.GC]::WaitForPendingFinalizers(); [U32]::TrimWorkingSet()
+    }, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle) | Out-Null
+}
 
 [System.Windows.Threading.Dispatcher]::Run()
